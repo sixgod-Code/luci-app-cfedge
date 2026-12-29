@@ -78,6 +78,35 @@ region_label() {
 	esac
 }
 
+# Format measured Cloudflare PoP code into regex-safe entry label (zero collision with OpenClash region filters)
+format_colo_tag() {
+	local colo="$1"
+	local mode="${2:-cn}"
+	[ "$mode" = "none" ] && return 0
+	[ -z "$colo" ] && return 0
+	if [ "$mode" = "code" ]; then
+		case "$colo" in
+			HKG) printf 'HG' ;;
+			*) printf '%s' "$colo" ;;
+		esac
+		return 0
+	fi
+	# Default: cn (single-char + 入, verified zero collision with 香港/广港/东京/新加坡/美国 regexes)
+	case "$colo" in
+		HKG) printf '港入' ;;
+		NRT) printf '东入' ;;
+		KIX) printf '阪入' ;;
+		SIN) printf '新入' ;;
+		ICN) printf '首入' ;;
+		TPE) printf '台入' ;;
+		KUL) printf '马入' ;;
+		LAX) printf '洛入' ;;
+		SJC) printf '硅入' ;;
+		SEA) printf '西入' ;;
+		*) printf '%s' "$colo" ;;
+	esac
+}
+
 is_ipv4() {
 	printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
 }
@@ -288,6 +317,17 @@ read_top_ips() {
 		grep -Eo '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' || true
 }
 
+# Read ranked top entries as "ip|colo" lines from RESULTS_FILE
+read_top_entries() {
+	[ -f "$RESULTS_FILE" ] || return 0
+	awk '
+	/"ip"[[:space:]]*:/ && /"colo"[[:space:]]*:/ {
+		ip = $0; sub(/.*"ip"[[:space:]]*:[[:space:]]*"/, "", ip); sub(/".*/, "", ip)
+		co = $0; sub(/.*"colo"[[:space:]]*:[[:space:]]*"/, "", co); sub(/".*/, "", co)
+		if (ip != "") printf "%s|%s\n", ip, co
+	}' "$RESULTS_FILE"
+}
+
 # Module 1: Generate VPS CF Preferred YAML
 generate_vps_yaml() {
 	local enabled out_file provider_name verify_host timeout_sec
@@ -379,7 +419,7 @@ EOF
 
 # Module 2: Generate CF Workers Multi-Region YAML + Optional KV Sync
 generate_worker_yaml_and_kv() {
-	local enabled host port uuid fp ed regions per_region prefix out_file provider_name
+	local enabled host port uuid fp ed regions per_region prefix colo_mode out_file provider_name
 	enabled=$(uci_get "worker.enabled" "0")
 	[ "$enabled" = "1" ] || return 0
 
@@ -391,6 +431,7 @@ generate_worker_yaml_and_kv() {
 	regions=$(uci_get "worker.regions" "JP KR SG")
 	per_region=$(uci_get "worker.per_region" "3")
 	prefix=$(uci_get "worker.name_prefix" "CF")
+	colo_mode=$(uci_get "worker.colo_tag_mode" "cn")
 	out_file=$(uci_get "worker.output_file" "/etc/openclash/proxy_provider/cfedge_worker.yaml")
 	provider_name=$(uci_get "worker.provider_name" "CFnew-Workers")
 
@@ -399,9 +440,9 @@ generate_worker_yaml_and_kv() {
 		return 1
 	fi
 
-	local top_ips
-	top_ips=$(read_top_ips)
-	if [ -z "$top_ips" ]; then
+	local top_entries
+	top_entries=$(read_top_entries)
+	if [ -z "$top_entries" ]; then
 		log_msg "WARN" "模块2 (Workers兜底): 无可用优选 IP，跳过写入"
 		return 1
 	fi
@@ -420,13 +461,21 @@ generate_worker_yaml_and_kv() {
 		flag=$(printf '%s' "$rlabel" | awk '{print $1}')
 		rname=$(printf '%s' "$rlabel" | awk '{print $2}')
 
-		local idx=0 ip
-		for ip in $top_ips; do
+		local idx=0 pair ip colo ctag node_name
+		for pair in $top_entries; do
 			[ "$idx" -ge "$per_region" ] && break
+			ip=${pair%%|*}
+			colo=${pair#*|}
 			idx=$((idx + 1))
 			total_nodes=$((total_nodes + 1))
+			ctag=$(format_colo_tag "$colo" "$colo_mode")
+			if [ -n "$ctag" ]; then
+				node_name="${flag} ${prefix}-${ctag}-${rname}-${idx}"
+			else
+				node_name="${flag} ${prefix}-${rname}-${idx}"
+			fi
 			cat >> "$tmp_yaml" <<EOF
-  - name: "${flag} ${prefix}-${rname}-${idx}"
+  - name: "${node_name}"
     type: vless
     server: ${ip}
     port: ${port}
@@ -473,12 +522,19 @@ EOF
 	if [ "$kv_en" = "1" ] && [ -n "$kv_path" ]; then
 		local clean_path="/${kv_path#/}"
 		clean_path="${clean_path%/}"
-		local yx_str="" first_ip="" idx=0 ip
-		for ip in $top_ips; do
+		local yx_str="" first_ip="" idx=0 pair ip colo ctag entry
+		for pair in $top_entries; do
 			[ "$idx" -ge "$top_n" ] && break
+			ip=${pair%%|*}
+			colo=${pair#*|}
 			idx=$((idx + 1))
 			[ -z "$first_ip" ] && first_ip="$ip"
-			local entry="${ip}:${port}#${kv_prefix}-优选${idx}"
+			ctag=$(format_colo_tag "$colo" "$colo_mode")
+			if [ -n "$ctag" ]; then
+				entry="${ip}:${port}#${kv_prefix}-${ctag}-优选${idx}"
+			else
+				entry="${ip}:${port}#${kv_prefix}-优选${idx}"
+			fi
 			if [ -z "$yx_str" ]; then
 				yx_str="$entry"
 			else

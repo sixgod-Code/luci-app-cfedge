@@ -211,16 +211,20 @@ vps_cnt=$(grep -c '^[[:space:]]*-[[:space:]]*name:' "${TMP_DIR}/out/cfedge_vps.y
 ! grep -Fq "104.18.20.69" "${TMP_DIR}/out/cfedge_vps.yaml"
 grep -Fq "104.18.21.69" "${TMP_DIR}/out/cfedge_vps.yaml"
 
-# Module 2: Worker YAML must have 3 regions x 3 = 9 nodes with JP/KR/SG
+# Module 2: Worker YAML must have 3 regions x 3 = 9 nodes with regex-safe Chinese PoP tag (港入) and JP/KR/SG
 worker_cnt=$(grep -c '^[[:space:]]*-[[:space:]]*name:' "${TMP_DIR}/out/cfedge_worker.yaml")
 [ "$worker_cnt" -eq 9 ]
+grep -Fq 'name: "🇯🇵 CF-港入-日本-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
+grep -Fq 'name: "🇰🇷 CF-港入-韩国-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
+grep -Fq 'name: "🇸🇬 CF-港入-新加坡-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
+! grep -Fq "HKG" "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=JP"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=KR"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=SG"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq "max-early-data: 2560" "${TMP_DIR}/out/cfedge_worker.yaml"
 
 # KV sync captured payload
-grep -Fq "162.159.135.42:443#🇯🇵 CF-日本-优选1" "$MOCK_KV_CAPTURE"
+grep -Fq "162.159.135.42:443#🇯🇵 CF-日本-港入-优选1" "$MOCK_KV_CAPTURE"
 echo "  PASS"
 
 echo "[TEST 5] Fail-Safe Gate preserves existing YAMLs when valid < min_valid..."

@@ -44,8 +44,16 @@ return view.extend({
 		o.depends('enabled', '1');
 
 		o = s.option(form.Value, 'name_prefix', '节点名前缀',
-			'最终生成如 <code>🇯🇵 CF-日本-1</code>、<code>🇰🇷 CF-韩国-1</code>、<code>🇸🇬 CF-新加坡-1</code>，自动契合 OpenClash 分组正则。');
+			'配合下方入口标识最终生成如 <code>🇯🇵 CF-港入-日本-1</code>、<code>🇰🇷 CF-港入-韩国-1</code>、<code>🇸🇬 CF-港入-新加坡-1</code>，自动契合 OpenClash 分组正则。');
 		o.default = 'CF';
+		o.depends('enabled', '1');
+
+		o = s.option(form.ListValue, 'colo_tag_mode', '实测入口机房标识（防正则串组）',
+			'把本机测出的 CF 入口机房动态写入节点名，一眼看清「入口机房 + CF 站出口国家」，且默认中文单字标识 100% 避开 OpenClash 地区正则。');
+		o.value('cn', '中文入口标签（推荐：港入 / 东入 / 新入，零正则冲突）');
+		o.value('code', '字母安全简写（HG / NRT / SIN，零正则冲突）');
+		o.value('none', '不显示入口机房（仅显示出口国家）');
+		o.default = 'cn';
 		o.depends('enabled', '1');
 
 		o = s.option(form.Value, 'early_data', 'WebSocket 0-RTT Early Data (字节)',
