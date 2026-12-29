@@ -162,8 +162,12 @@ return view.extend({
 			'class': 'btn cbi-button cbi-button-action',
 			style: 'margin-left:8px',
 			click: ui.createHandlerFn(this, function() {
-				return callApply().then(function() {
-					ui.addNotification(null, E('p', '已触发重生成节点文件并热重载 OpenClash。'), 'info');
+				return callApply().then(function(r) {
+					if (r && r.started === false) {
+						ui.addNotification(null, E('p', '已有测速或同步任务正在运行中，请稍候。'), 'warning');
+					} else {
+						ui.addNotification(null, E('p', '已触发重生成节点文件并热重载 OpenClash。'), 'info');
+					}
 				});
 			})
 		}, '♻️ 仅重生成节点并热重载');

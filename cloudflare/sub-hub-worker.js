@@ -22,6 +22,16 @@ const REGION_MAP = {
   UK: { flag: "🇬🇧", name: "英国" }
 };
 
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
 function toBase64Utf8(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = "";
@@ -65,7 +75,7 @@ function buildVlessUri({ uuid, ip, port, host, path, name }) {
 function buildClashYaml(nodes) {
   const lines = ["proxies:"];
   for (const n of nodes) {
-    lines.push(`  - name: "${n.name}"`);
+    lines.push(`  - name: ${JSON.stringify(n.name)}`);
     lines.push("    type: vless");
     lines.push(`    server: ${n.ip}`);
     lines.push(`    port: ${n.port}`);
@@ -76,7 +86,7 @@ function buildClashYaml(nodes) {
     lines.push("    udp: true");
     lines.push("    network: ws");
     lines.push("    ws-opts:");
-    lines.push(`      path: "${n.clashPath}"`);
+    lines.push(`      path: ${JSON.stringify(n.clashPath)}`);
     if (n.earlyData > 0) {
       lines.push(`      max-early-data: ${n.earlyData}`);
       lines.push("      early-data-header-name: Sec-WebSocket-Protocol");
@@ -89,16 +99,20 @@ function buildClashYaml(nodes) {
 
 export default {
   async fetch(request, env) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Not Found", { status: 404 });
+    }
+
     const url = new URL(request.url);
     const token = env.SUB_TOKEN || "";
     if (!token) return new Response("Not Found", { status: 404 });
 
-    const prefix = "/" + token + "/";
-    if (!url.pathname.startsWith(prefix)) {
+    const segments = url.pathname.replace(/^\/+|\/+$/g, "").split("/");
+    if (segments.length !== 2 || !safeEqual(segments[0], token)) {
       return new Response("Not Found", { status: 404 });
     }
 
-    const mode = url.pathname.slice(prefix.length).replace(/\/+$/, "");
+    const mode = segments[1];
     if (mode !== "vps" && mode !== "workers") {
       return new Response("Not Found", { status: 404 });
     }
@@ -163,13 +177,14 @@ export default {
 
     const headers = {
       "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
       "Profile-Title": "base64:" + toBase64Utf8(title),
       "Profile-Update-Interval": "24"
     };
 
     if (target === "clash" || target === "mihomo") {
       headers["Content-Type"] = "text/yaml; charset=utf-8";
-      return new Response(buildClashYaml(nodes), { status: 200, headers });
+      return new Response(request.method === "HEAD" ? null : buildClashYaml(nodes), { status: 200, headers });
     }
 
     const rawList = nodes
@@ -185,6 +200,6 @@ export default {
       )
       .join("\n");
     headers["Content-Type"] = "text/plain; charset=utf-8";
-    return new Response(toBase64Utf8(rawList), { status: 200, headers });
+    return new Response(request.method === "HEAD" ? null : toBase64Utf8(rawList), { status: 200, headers });
   }
 };

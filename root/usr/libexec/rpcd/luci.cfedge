@@ -70,8 +70,12 @@ case "$1" in
 		fi
 		;;
 	"apply")
-		"$PROG" apply </dev/null >/dev/null 2>&1 &
-		printf '{"started":true}\n'
+		if is_running; then
+			printf '{"started":false,"reason":"already_running"}\n'
+		else
+			"$PROG" apply </dev/null >/dev/null 2>&1 &
+			printf '{"started":true}\n'
+		fi
 		;;
 	"reload_oc")
 		"$PROG" reload_oc >/dev/null 2>&1

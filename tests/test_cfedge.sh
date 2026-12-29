@@ -91,9 +91,15 @@ case "$url" in
 		;;
 esac
 
-# KV sync POST
+# KV sync POST (simulate first IP failing once if MOCK_KV_FAIL_FIRST_IP matches)
 if [ "$method" = "POST" ]; then
+	post_ip=$(printf '%s' "$resolve" | cut -d: -f3)
+	if [ -n "${MOCK_KV_FAIL_IP:-}" ] && [ "$post_ip" = "$MOCK_KV_FAIL_IP" ]; then
+		printf 'timeout\n__CODE__:000\n'
+		exit 0
+	fi
 	printf '%s\n' "$data" > "${MOCK_KV_CAPTURE}"
+	printf '%s\n' "$post_ip" > "${MOCK_KV_CAPTURE}.ip"
 	printf '{"success":true}\n__CODE__:200\n'
 	exit 0
 fi
@@ -141,6 +147,7 @@ export PATH="${MOCK_BIN}:${PATH}"
 export CFEDGE_STATE_DIR="${TMP_DIR}/state"
 export CFEDGE_LOG_FILE="${TMP_DIR}/cfedge.log"
 export CFEDGE_PID_FILE="${TMP_DIR}/cfedge.pid"
+export CFEDGE_LOCK_DIR="${TMP_DIR}/cfedge.lock"
 export CFEDGE_CRON_FILE="${TMP_DIR}/crontab"
 export CFEDGE_MOCK_CURL="${MOCK_BIN}/mock_curl"
 export MOCK_UCI_DB="${TMP_DIR}/uci.db"
@@ -196,8 +203,9 @@ cfedge.worker.kv_admin_path=/admin123
 cfedge.worker.kv_tag_prefix=🇯🇵 日本-CF
 EOF
 
-echo "[TEST 4] End-to-end probe, filtering, dual YAML output & KV sync..."
-sh "${REPO_ROOT}/root/usr/lib/cfedge/cfedge.sh" run
+echo "[TEST 4] End-to-end probe, filtering, dual YAML output & KV failover sync..."
+# Simulate #1 IP (162.159.135.42) failing KV POST -> must auto-failover to #2 IP (162.159.152.2)
+MOCK_KV_FAIL_IP="162.159.135.42" sh "${REPO_ROOT}/root/usr/lib/cfedge/cfedge.sh" run
 
 # Verify 403 IP (162.159.60.59), LAX IP (172.67.167.235), and Fake-IP (198.18.0.5) are excluded
 grep -Fq "162.159.135.42" "${TMP_DIR}/state/results.json"
@@ -225,8 +233,18 @@ grep -Fq 'path: "/?wk=KR"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=SG"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq "max-early-data: 2560" "${TMP_DIR}/out/cfedge_worker.yaml"
 
-# KV sync captured payload
+# KV sync captured payload + verified failover to #2 IP
 grep -Fq "162.159.135.42:443#🇯🇵 日本-CF(港入优选1)" "$MOCK_KV_CAPTURE"
+[ "$(cat "${MOCK_KV_CAPTURE}.ip")" = "162.159.152.2" ]
+# Atomic lock must be cleanly released after run
+[ ! -d "$CFEDGE_LOCK_DIR" ]
+echo "  PASS"
+
+echo "[TEST 4b] Stale atomic lock auto-recovery..."
+mkdir -p "$CFEDGE_LOCK_DIR"
+printf '999999\n' > "$CFEDGE_PID_FILE"
+sh "${REPO_ROOT}/root/usr/lib/cfedge/cfedge.sh" apply
+[ ! -d "$CFEDGE_LOCK_DIR" ]
 echo "  PASS"
 
 echo "[TEST 5] Fail-Safe Gate preserves existing YAMLs when valid < min_valid..."
@@ -273,9 +291,17 @@ const mockEnv = {
   }
 };
 
-// 1. Root / wrong token must return 404
+// 1. Root / wrong token / POST method must return 404
 const r404 = await worker.fetch(new Request("https://sub.example.test/"), mockEnv);
 assert.equal(r404.status, 404);
+const rPost = await worker.fetch(new Request("https://sub.example.test/testtoken123/vps", { method: "POST" }), mockEnv);
+assert.equal(rPost.status, 404);
+
+// 1b. HEAD request returns 200 with empty body and security headers
+const rHead = await worker.fetch(new Request("https://sub.example.test/testtoken123/vps", { method: "HEAD" }), mockEnv);
+assert.equal(rHead.status, 200);
+assert.equal(rHead.headers.get("X-Robots-Tag"), "noindex, nofollow");
+assert.equal(await rHead.text(), "");
 
 // 2. /vps Base64 subscription -> 3 nodes with dynamic PoP tags
 const rv = await worker.fetch(new Request("https://sub.example.test/testtoken123/vps"), mockEnv);

@@ -11,6 +11,7 @@ STATE_DIR="${CFEDGE_STATE_DIR:-/etc/cfedge}"
 RESULTS_FILE="${STATE_DIR}/results.json"
 LOG_FILE="${CFEDGE_LOG_FILE:-/tmp/cfedge.log}"
 PID_FILE="${CFEDGE_PID_FILE:-/var/run/cfedge.pid}"
+LOCK_DIR="${CFEDGE_LOCK_DIR:-/var/run/cfedge.lock}"
 CRON_FILE="${CFEDGE_CRON_FILE:-/etc/crontabs/root}"
 CRON_TAG="#luci-app-cfedge"
 
@@ -52,6 +53,7 @@ json_escape() {
 }
 
 url_encode() {
+	[ -z "${1:-}" ] && return 0
 	if command -v hexdump >/dev/null 2>&1; then
 		printf '%s' "$1" | hexdump -v -e '/1 " %02X"' | sed 's/ /%/g'
 	elif command -v od >/dev/null 2>&1; then
@@ -108,7 +110,16 @@ format_colo_tag() {
 }
 
 is_ipv4() {
-	printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
+	printf '%s' "$1" | awk -F '.' '
+		NF == 4 {
+			ok = 1
+			for (i = 1; i <= 4; i++) {
+				if ($i !~ /^[0-9]+$/ || $i + 0 > 255) ok = 0
+			}
+			if (ok) exit 0
+		}
+		{ exit 1 }
+	'
 }
 
 is_public_ipv4() {
@@ -140,8 +151,39 @@ is_running() {
 			return 0
 		fi
 		rm -f "$PID_FILE"
+		rmdir "$LOCK_DIR" 2>/dev/null || true
 	fi
 	return 1
+}
+
+acquire_lock() {
+	mkdir -p "$(dirname "$LOCK_DIR")" "$(dirname "$PID_FILE")" 2>/dev/null || true
+	if mkdir "$LOCK_DIR" 2>/dev/null; then
+		printf '%d\n' "$$" > "$PID_FILE"
+		return 0
+	fi
+	# Lock exists: check if owning PID is still alive; recover stale lock safely
+	local pid
+	pid=$(cat "$PID_FILE" 2>/dev/null || true)
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		return 1
+	fi
+	rm -f "$PID_FILE"
+	rmdir "$LOCK_DIR" 2>/dev/null || true
+	if mkdir "$LOCK_DIR" 2>/dev/null; then
+		printf '%d\n' "$$" > "$PID_FILE"
+		return 0
+	fi
+	return 1
+}
+
+release_lock() {
+	local pid
+	pid=$(cat "$PID_FILE" 2>/dev/null || true)
+	if [ "$pid" = "$$" ] || [ -z "$pid" ]; then
+		rm -f "$PID_FILE"
+		rmdir "$LOCK_DIR" 2>/dev/null || true
+	fi
 }
 
 # Expand candidate list (IPv4s + DoH A-record resolution for domains)
@@ -395,7 +437,7 @@ generate_vps_yaml() {
 				node_name="${v_prefix}-CF(优选${idx})"
 			fi
 			cat >> "$tmp_yaml" <<EOF
-  - name: "${node_name}"
+  - name: "$(json_escape "$node_name")"
     type: vless
     server: ${ip}
     port: ${v_port}
@@ -406,7 +448,7 @@ generate_vps_yaml() {
     udp: ${udp_bool}
     network: ws
     ws-opts:
-      path: "${v_path}"
+      path: "$(json_escape "$v_path")"
       headers:
         Host: ${v_host}
 EOF
@@ -484,7 +526,7 @@ generate_worker_yaml_and_kv() {
 				node_name="${flag} ${rname}-${prefix}(优选${idx})"
 			fi
 			cat >> "$tmp_yaml" <<EOF
-  - name: "${node_name}"
+  - name: "$(json_escape "$node_name")"
     type: vless
     server: ${ip}
     port: ${port}
@@ -531,13 +573,15 @@ EOF
 	if [ "$kv_en" = "1" ] && [ -n "$kv_path" ]; then
 		local clean_path="/${kv_path#/}"
 		clean_path="${clean_path%/}"
-		local yx_str="" first_ip="" idx=0 pair ip colo ctag entry
+		local yx_str="" try_ips="" idx=0 pair ip colo ctag entry
 		for pair in $top_entries; do
 			[ "$idx" -ge "$top_n" ] && break
 			ip=${pair%%|*}
 			colo=${pair#*|}
 			idx=$((idx + 1))
-			[ -z "$first_ip" ] && first_ip="$ip"
+			if [ "$idx" -le 3 ]; then
+				try_ips="${try_ips} ${ip}"
+			fi
 			ctag=$(format_colo_tag "$colo" "$colo_mode")
 			if [ -n "$ctag" ]; then
 				entry="${ip}:${port}#${kv_prefix}(${ctag}优选${idx})"
@@ -551,19 +595,26 @@ EOF
 			fi
 		done
 
-		local payload resp http_code
+		local payload resp http_code kv_ok=0 try_ip last_code="000"
 		payload=$(printf '{"yx":"%s"}' "$(json_escape "$yx_str")")
-		resp=$(run_curl -s -m 10 -X POST \
-			--resolve "${host}:443:${first_ip}" \
-			-H "Content-Type: application/json; charset=utf-8" \
-			--data "$payload" \
-			-w '\n__CODE__:%{http_code}' \
-			"https://${host}${clean_path}/api/config" 2>/dev/null || true)
-		http_code=$(printf '%s\n' "$resp" | sed -n 's/^__CODE__://p' | tail -n 1)
-		if [ "$http_code" = "200" ] && printf '%s' "$resp" | grep -Fq '"success":true'; then
-			log_msg "INFO" "模块2 (KV同步): 已将 Top ${idx} 优选 IP 写回 Worker KV (yx)，手机订阅已同步最新"
-		else
-			log_msg "WARN" "模块2 (KV同步): 写回 Worker KV 失败 (HTTP ${http_code:-000})"
+		for try_ip in $try_ips; do
+			resp=$(run_curl -s -m 10 -X POST \
+				--resolve "${host}:443:${try_ip}" \
+				-H "Content-Type: application/json; charset=utf-8" \
+				--data "$payload" \
+				-w '\n__CODE__:%{http_code}' \
+				"https://${host}${clean_path}/api/config" 2>/dev/null || true)
+			http_code=$(printf '%s\n' "$resp" | sed -n 's/^__CODE__://p' | tail -n 1)
+			last_code="${http_code:-000}"
+			if [ "$http_code" = "200" ] && printf '%s' "$resp" | grep -Fq '"success":true'; then
+				kv_ok=1
+				log_msg "INFO" "模块2 (KV同步): 已经由 ${try_ip} 将 Top ${idx} 优选 IP 写回 Worker KV (yx)，手机订阅已同步最新"
+				break
+			fi
+			log_msg "WARN" "模块2 (KV同步): 经由 ${try_ip} 写回失败 (HTTP ${last_code})，自动顺延下一优选 IP..."
+		done
+		if [ "$kv_ok" -ne 1 ]; then
+			log_msg "WARN" "模块2 (KV同步): 全部候选通道写回 Worker KV 失败 (最后 HTTP ${last_code})"
 		fi
 	fi
 
@@ -630,12 +681,11 @@ determine_probe_host() {
 }
 
 cmd_run() {
-	if is_running; then
-		log_msg "WARN" "已有测速任务正在运行 (PID $(cat "$PID_FILE" 2>/dev/null))，跳过重复触发"
+	if ! acquire_lock; then
+		log_msg "WARN" "已有测速或同步任务正在运行 (PID $(cat "$PID_FILE" 2>/dev/null))，跳过重复触发"
 		return 0
 	fi
-	printf '%d\n' "$$" > "$PID_FILE"
-	trap 'rm -f "$PID_FILE" "/tmp/cfedge_work.$$"/* 2>/dev/null; rmdir "/tmp/cfedge_work.$$" 2>/dev/null || true' EXIT INT TERM
+	trap 'rm -rf "/tmp/cfedge_work.$$" 2>/dev/null || true; release_lock' EXIT INT TERM
 
 	BYPASS_PROXY=$(uci_get "global.bypass_proxy" "1")
 	export BYPASS_PROXY
@@ -725,6 +775,11 @@ cmd_run() {
 }
 
 cmd_apply() {
+	if ! acquire_lock; then
+		log_msg "WARN" "已有测速或同步任务正在运行 (PID $(cat "$PID_FILE" 2>/dev/null))，跳过重复重生成"
+		return 0
+	fi
+	trap 'release_lock' EXIT INT TERM
 	BYPASS_PROXY=$(uci_get "global.bypass_proxy" "1")
 	export BYPASS_PROXY
 	log_msg "INFO" "按现有优选结果重新生成节点文件并热重载..."
