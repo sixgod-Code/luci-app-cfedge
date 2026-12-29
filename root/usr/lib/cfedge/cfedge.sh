@@ -330,18 +330,19 @@ read_top_entries() {
 
 # Module 1: Generate VPS CF Preferred YAML
 generate_vps_yaml() {
-	local enabled out_file provider_name verify_host timeout_sec
+	local enabled out_file provider_name colo_mode verify_host timeout_sec
 	enabled=$(uci_get "vps_output.enabled" "0")
 	[ "$enabled" = "1" ] || return 0
 
 	out_file=$(uci_get "vps_output.output_file" "/etc/openclash/proxy_provider/cfedge_vps.yaml")
-	provider_name=$(uci_get "vps_output.provider_name" "VPS-CF优选")
+	provider_name=$(uci_get "vps_output.provider_name" "VPS-CF加速")
+	colo_mode=$(uci_get "vps_output.colo_tag_mode" "cn")
 	verify_host=$(uci_get "vps_output.verify_vps_host" "1")
 	timeout_sec=$(uci_get "global.timeout_sec" "5")
 
-	local top_ips
-	top_ips=$(read_top_ips)
-	if [ -z "$top_ips" ]; then
+	local top_entries
+	top_entries=$(read_top_entries)
+	if [ -z "$top_entries" ]; then
 		log_msg "WARN" "模块1 (VPS套盾): 无可用优选 IP，跳过写入"
 		return 1
 	fi
@@ -357,7 +358,7 @@ generate_vps_yaml() {
 		local v_en v_prefix v_host v_port v_uuid v_path v_count v_fp v_udp
 		v_en=$(uci_get "${sec}.enabled" "0")
 		[ "$v_en" = "1" ] || continue
-		v_prefix=$(uci_get "${sec}.name_prefix" "🇺🇸 VPS-CF优选")
+		v_prefix=$(uci_get "${sec}.name_prefix" "🇺🇸 VPS")
 		v_host=$(uci_get "${sec}.host" "")
 		v_port=$(uci_get "${sec}.port" "443")
 		v_uuid=$(uci_get "${sec}.uuid" "")
@@ -374,9 +375,11 @@ generate_vps_yaml() {
 		local udp_bool="true"
 		[ "$v_udp" = "0" ] && udp_bool="false"
 
-		local idx=0 ip
-		for ip in $top_ips; do
+		local idx=0 pair ip colo ctag node_name
+		for pair in $top_entries; do
 			[ "$idx" -ge "$v_count" ] && break
+			ip=${pair%%|*}
+			colo=${pair#*|}
 			if [ "$verify_host" = "1" ]; then
 				if ! verify_vps_ip "$ip" "$v_host" "$timeout_sec"; then
 					log_msg "WARN" "模块1 (VPS套盾): IP ${ip} 对 ${v_host} 校验失败 (403/超时)，顺延下一个"
@@ -385,8 +388,14 @@ generate_vps_yaml() {
 			fi
 			idx=$((idx + 1))
 			total_nodes=$((total_nodes + 1))
+			ctag=$(format_colo_tag "$colo" "$colo_mode")
+			if [ -n "$ctag" ]; then
+				node_name="${v_prefix}-CF(${ctag}优选${idx})"
+			else
+				node_name="${v_prefix}-CF(优选${idx})"
+			fi
 			cat >> "$tmp_yaml" <<EOF
-  - name: "${v_prefix}-${idx}"
+  - name: "${node_name}"
     type: vless
     server: ${ip}
     port: ${v_port}
@@ -470,9 +479,9 @@ generate_worker_yaml_and_kv() {
 			total_nodes=$((total_nodes + 1))
 			ctag=$(format_colo_tag "$colo" "$colo_mode")
 			if [ -n "$ctag" ]; then
-				node_name="${flag} ${prefix}-${ctag}-${rname}-${idx}"
+				node_name="${flag} ${rname}-${prefix}(${ctag}优选${idx})"
 			else
-				node_name="${flag} ${prefix}-${rname}-${idx}"
+				node_name="${flag} ${rname}-${prefix}(优选${idx})"
 			fi
 			cat >> "$tmp_yaml" <<EOF
   - name: "${node_name}"
@@ -516,7 +525,7 @@ EOF
 	local kv_en kv_path kv_prefix top_n
 	kv_en=$(uci_get "worker.kv_sync_enabled" "0")
 	kv_path=$(uci_get "worker.kv_admin_path" "")
-	kv_prefix=$(uci_get "worker.kv_tag_prefix" "🇯🇵 CF-日本")
+	kv_prefix=$(uci_get "worker.kv_tag_prefix" "🇯🇵 日本-CF")
 	top_n=$(uci_get "global.top_n" "5")
 
 	if [ "$kv_en" = "1" ] && [ -n "$kv_path" ]; then
@@ -531,9 +540,9 @@ EOF
 			[ -z "$first_ip" ] && first_ip="$ip"
 			ctag=$(format_colo_tag "$colo" "$colo_mode")
 			if [ -n "$ctag" ]; then
-				entry="${ip}:${port}#${kv_prefix}-${ctag}-优选${idx}"
+				entry="${ip}:${port}#${kv_prefix}(${ctag}优选${idx})"
 			else
-				entry="${ip}:${port}#${kv_prefix}-优选${idx}"
+				entry="${ip}:${port}#${kv_prefix}(优选${idx})"
 			fi
 			if [ -z "$yx_str" ]; then
 				yx_str="$entry"
@@ -726,7 +735,7 @@ cmd_apply() {
 
 cmd_reload_oc() {
 	local p1 p2
-	p1=$(uci_get "vps_output.provider_name" "VPS-CF优选")
+	p1=$(uci_get "vps_output.provider_name" "VPS-CF加速")
 	p2=$(uci_get "worker.provider_name" "CF-Workers")
 	[ "$(uci_get "vps_output.enabled" "0")" = "1" ] && reload_openclash_provider "$p1" || true
 	[ "$(uci_get "worker.enabled" "0")" = "1" ] && reload_openclash_provider "$p2" || true

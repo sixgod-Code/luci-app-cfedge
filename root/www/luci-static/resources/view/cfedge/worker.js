@@ -43,8 +43,8 @@ return view.extend({
 		o.default = '3';
 		o.depends('enabled', '1');
 
-		o = s.option(form.Value, 'name_prefix', '节点名前缀',
-			'配合下方入口标识最终生成如 <code>🇯🇵 CF-港入-日本-1</code>、<code>🇰🇷 CF-港入-韩国-1</code>、<code>🇸🇬 CF-港入-新加坡-1</code>，自动契合 OpenClash 分组正则。');
+		o = s.option(form.Value, 'name_prefix', '节点中缀标识',
+			'配合下方入口标识最终生成如 <code>🇯🇵 日本-CF(港入优选1)</code>、<code>🇰🇷 韩国-CF(港入优选1)</code>、<code>🇸🇬 新加坡-CF(港入优选1)</code>，与 VPS 括号命名完全统一。');
 		o.default = 'CF';
 		o.depends('enabled', '1');
 
@@ -86,8 +86,8 @@ return view.extend({
 		o.depends('kv_sync_enabled', '1');
 
 		o = s.option(form.Value, 'kv_tag_prefix', '手机订阅节点名前缀',
-			'同步到 Worker KV <code>yx</code> 中的节点标签前缀，例如 <code>🇯🇵 CF-日本</code>。');
-		o.default = '🇯🇵 CF-日本';
+			'同步到 Worker KV <code>yx</code> 中的节点标签前缀，例如 <code>🇯🇵 日本-CF</code>（自动生成 <code>🇯🇵 日本-CF(港入优选1)</code>）。');
+		o.default = '🇯🇵 日本-CF';
 		o.depends('kv_sync_enabled', '1');
 
 		return m.render();

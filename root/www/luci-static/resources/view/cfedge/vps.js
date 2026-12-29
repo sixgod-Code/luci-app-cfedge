@@ -22,7 +22,15 @@ return view.extend({
 
 		o = s.option(form.Value, 'provider_name', 'OpenClash Provider 名称',
 			'需与主配置 <code>proxy-providers</code> 下的名称一致，用于 0 秒热重载。');
-		o.default = 'VPS-CF优选';
+		o.default = 'VPS-CF加速';
+		o.depends('enabled', '1');
+
+		o = s.option(form.ListValue, 'colo_tag_mode', '实测入口机房标识（防正则串组）',
+			'自动把本机测出的入口机房写入节点名，例如 <code>🇺🇸 GCP俄勒冈-CF(港入优选1)</code>，100% 避开 OpenClash 地区正则。');
+		o.value('cn', '中文入口标签（推荐：港入 / 东入 / 新入，零正则冲突）');
+		o.value('code', '字母安全简写（HG / NRT / SIN，零正则冲突）');
+		o.value('none', '不显示入口机房');
+		o.default = 'cn';
 		o.depends('enabled', '1');
 
 		o = s.option(form.Flag, 'verify_vps_host', '对 VPS 回源域名二次防 403 校验',
@@ -41,7 +49,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'name_prefix', '节点名前缀',
-			'建议带国旗/地区关键词（如 🇺🇸 GCP俄勒冈-CF优选），避开“备用/测试”等排除词，便于 OpenClash 自动归入美国/AI分组。');
+			'填写地区与名称（如 <code>🇺🇸 GCP俄勒冈</code>），最终自动生成 <code>🇺🇸 GCP俄勒冈-CF(港入优选1)</code>，避开“直连/拒绝/备用”等过滤词。');
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'host', 'CF 回源域名 (SNI / Host)');

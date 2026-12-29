@@ -168,10 +168,11 @@ cfedge.global.oc_api_url=
 cfedge.global.candidates=162.159.135.42 104.18.20.69 104.18.21.69 162.159.60.59 172.67.167.235 visa.com
 cfedge.vps_output.enabled=1
 cfedge.vps_output.output_file=${TMP_DIR}/out/cfedge_vps.yaml
-cfedge.vps_output.provider_name=VPS-CF优选
+cfedge.vps_output.provider_name=VPS-CF加速
+cfedge.vps_output.colo_tag_mode=cn
 cfedge.vps_output.verify_vps_host=1
 cfedge.gcp.enabled=1
-cfedge.gcp.name_prefix=🇺🇸 GCP俄勒冈-CF优选
+cfedge.gcp.name_prefix=🇺🇸 GCP俄勒冈
 cfedge.gcp.host=vps.example.test
 cfedge.gcp.port=443
 cfedge.gcp.uuid=11111111-1111-4111-8111-111111111111
@@ -192,7 +193,7 @@ cfedge.worker.output_file=${TMP_DIR}/out/cfedge_worker.yaml
 cfedge.worker.provider_name=CF-Workers
 cfedge.worker.kv_sync_enabled=1
 cfedge.worker.kv_admin_path=/admin123
-cfedge.worker.kv_tag_prefix=🇯🇵 CF-日本
+cfedge.worker.kv_tag_prefix=🇯🇵 日本-CF
 EOF
 
 echo "[TEST 4] End-to-end probe, filtering, dual YAML output & KV sync..."
@@ -205,18 +206,19 @@ grep -Fq "162.159.152.2" "${TMP_DIR}/state/results.json"
 ! grep -Fq "172.67.167.235" "${TMP_DIR}/state/results.json"
 ! grep -Fq "198.18.0.5" "${TMP_DIR}/state/results.json"
 
-# Module 1: VPS YAML must have 3 nodes and skip 104.18.20.69 (403 on vps.example.test)
+# Module 1: VPS YAML must have 3 nodes with unified bracket PoP naming and skip 104.18.20.69 (403 on vps.example.test)
 vps_cnt=$(grep -c '^[[:space:]]*-[[:space:]]*name:' "${TMP_DIR}/out/cfedge_vps.yaml")
 [ "$vps_cnt" -eq 3 ]
+grep -Fq 'name: "🇺🇸 GCP俄勒冈-CF(港入优选1)"' "${TMP_DIR}/out/cfedge_vps.yaml"
 ! grep -Fq "104.18.20.69" "${TMP_DIR}/out/cfedge_vps.yaml"
 grep -Fq "104.18.21.69" "${TMP_DIR}/out/cfedge_vps.yaml"
 
-# Module 2: Worker YAML must have 3 regions x 3 = 9 nodes with regex-safe Chinese PoP tag (港入) and JP/KR/SG
+# Module 2: Worker YAML must have 3 regions x 3 = 9 nodes with unified bracket PoP tag (港入优选N) and JP/KR/SG
 worker_cnt=$(grep -c '^[[:space:]]*-[[:space:]]*name:' "${TMP_DIR}/out/cfedge_worker.yaml")
 [ "$worker_cnt" -eq 9 ]
-grep -Fq 'name: "🇯🇵 CF-港入-日本-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
-grep -Fq 'name: "🇰🇷 CF-港入-韩国-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
-grep -Fq 'name: "🇸🇬 CF-港入-新加坡-1"' "${TMP_DIR}/out/cfedge_worker.yaml"
+grep -Fq 'name: "🇯🇵 日本-CF(港入优选1)"' "${TMP_DIR}/out/cfedge_worker.yaml"
+grep -Fq 'name: "🇰🇷 韩国-CF(港入优选1)"' "${TMP_DIR}/out/cfedge_worker.yaml"
+grep -Fq 'name: "🇸🇬 新加坡-CF(港入优选1)"' "${TMP_DIR}/out/cfedge_worker.yaml"
 ! grep -Fq "HKG" "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=JP"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq 'path: "/?wk=KR"' "${TMP_DIR}/out/cfedge_worker.yaml"
@@ -224,7 +226,7 @@ grep -Fq 'path: "/?wk=SG"' "${TMP_DIR}/out/cfedge_worker.yaml"
 grep -Fq "max-early-data: 2560" "${TMP_DIR}/out/cfedge_worker.yaml"
 
 # KV sync captured payload
-grep -Fq "162.159.135.42:443#🇯🇵 CF-日本-港入-优选1" "$MOCK_KV_CAPTURE"
+grep -Fq "162.159.135.42:443#🇯🇵 日本-CF(港入优选1)" "$MOCK_KV_CAPTURE"
 echo "  PASS"
 
 echo "[TEST 5] Fail-Safe Gate preserves existing YAMLs when valid < min_valid..."
