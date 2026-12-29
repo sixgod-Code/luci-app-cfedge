@@ -244,4 +244,67 @@ python3 "${REPO_ROOT}/scripts/build_ipk.py" "${TMP_DIR}/dist"
 test -s "${TMP_DIR}/dist/luci-app-cfedge_1.0.0-1_all.ipk"
 echo "  PASS"
 
+echo "[TEST 7] Private Subscription Worker (sub-hub-worker.js) unit tests..."
+if command -v node >/dev/null 2>&1; then
+	node --input-type=module - "${REPO_ROOT}/cloudflare/sub-hub-worker.js" <<'EOF'
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+
+const mod = await import(pathToFileURL(process.argv[2]).href);
+const worker = mod.default;
+
+const mockEnv = {
+  SUB_TOKEN: "testtoken123",
+  VPS_HOST: "vps.example.test",
+  VPS_UUID: "11111111-1111-4111-8111-111111111111",
+  VPS_PATH: "/wsdemo",
+  VPS_NAME: "🇺🇸 GCP俄勒冈",
+  VPS_COUNT: "3",
+  CFW_HOST: "edge.example.test",
+  CFW_UUID: "22222222-2222-4222-8222-222222222222",
+  CFW_REGIONS: "JP,KR,SG",
+  CFW_PER_REGION: "3",
+  C: {
+    async get() {
+      return {
+        yx: "104.18.20.69:443#🇯🇵 日本-CF(港入优选1),104.26.13.54:443#🇯🇵 日本-CF(东入优选2),104.26.12.54:443#🇯🇵 日本-CF(港入优选3)"
+      };
+    }
+  }
+};
+
+// 1. Root / wrong token must return 404
+const r404 = await worker.fetch(new Request("https://sub.example.test/"), mockEnv);
+assert.equal(r404.status, 404);
+
+// 2. /vps Base64 subscription -> 3 nodes with dynamic PoP tags
+const rv = await worker.fetch(new Request("https://sub.example.test/testtoken123/vps"), mockEnv);
+assert.equal(rv.status, 200);
+const vLines = Buffer.from(await rv.text(), "base64").toString("utf8").trim().split("\n");
+assert.equal(vLines.length, 3);
+assert.ok(decodeURIComponent(vLines[0]).includes("🇺🇸 GCP俄勒冈-CF(港入优选1)"));
+assert.ok(decodeURIComponent(vLines[1]).includes("🇺🇸 GCP俄勒冈-CF(东入优选2)"));
+
+// 3. /workers Base64 subscription -> 9 nodes across JP/KR/SG
+const rw = await worker.fetch(new Request("https://sub.example.test/testtoken123/workers"), mockEnv);
+assert.equal(rw.status, 200);
+const wLines = Buffer.from(await rw.text(), "base64").toString("utf8").trim().split("\n");
+assert.equal(wLines.length, 9);
+assert.ok(decodeURIComponent(wLines[0]).includes("🇯🇵 日本-CF(港入优选1)"));
+assert.ok(decodeURIComponent(wLines[3]).includes("🇰🇷 韩国-CF(港入优选1)"));
+assert.ok(decodeURIComponent(wLines[6]).includes("🇸🇬 新加坡-CF(港入优选1)"));
+
+// 4. ?target=clash outputs valid Clash YAML
+const rwc = await worker.fetch(new Request("https://sub.example.test/testtoken123/workers?target=clash"), mockEnv);
+assert.equal(rwc.status, 200);
+const yamlTxt = await rwc.text();
+assert.ok(yamlTxt.startsWith("proxies:\n"));
+assert.ok(yamlTxt.includes("max-early-data: 2560"));
+console.log("  Worker unit tests verified OK (404 / vps 3 / workers 9 / clash YAML)");
+EOF
+	echo "  PASS"
+else
+	echo "  SKIP (node not installed)"
+fi
+
 echo "ALL TESTS PASSED!"

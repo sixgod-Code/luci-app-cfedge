@@ -1,0 +1,23 @@
+# Cloudflare Workers 部署模板（使用前复制为 wrangler.toml 并替换为你的真实值，切勿提交密钥）
+name = "cfedge-sub-hub"
+main = "sub-hub-worker.js"
+compatibility_date = "2026-01-20"
+
+# 绑定与 cfnew Worker 相同的 KV 命名空间（只读，由路由器 luci-app-cfedge 自动写入最新 Top IP）
+[[kv_namespaces]]
+binding = "C"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+VPS_HOST = "cdn.your-vps-domain.example.com"
+VPS_NAME = "🇺🇸 GCP俄勒冈"
+VPS_COUNT = "3"
+CFW_HOST = "edge.your-worker-domain.example.com"
+CFW_REGIONS = "JP,KR,SG"
+CFW_PER_REGION = "3"
+
+# 以下敏感变量建议通过 Cloudflare 控制台 Secret 或 `wrangler secret put` 写入：
+# - SUB_TOKEN  : 随机 16 位订阅路径密钥（如 a1b2c3d4e5f6g7h8）
+# - VPS_UUID   : VPS CF-WS 协议的 UUID
+# - VPS_PATH   : VPS CF-WS 协议的 WebSocket 路径（如 /secret-ws-path）
+# - CFW_UUID   : CFnew Worker 的 UUID

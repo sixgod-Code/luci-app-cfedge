@@ -188,6 +188,30 @@ proxy-providers:
 
 ---
 
+## 进阶：零第三方依赖私有手机订阅 Worker（让手机与路由器 1:1 同步三大分组）
+
+如果你不想把自己的 UUID 交给 `cfnew.xy.kg` 等第三方公共订阅转换面板，且希望手机小飞机（Shadowrocket）或安卓 FlClash 里也能和路由器一样分成极其清爽的 **三大分组**：
+1. **`VPS-直连`**（来自 VPS 自身纯净 3 协议订阅，见配套项目 [`vps-pure-proxy-deploy`](https://github.com/sixgod-Code/vps-pure-proxy-deploy)）
+2. **`VPS-CF加速`**（3 条港入优选回源 VPS，随路由器自动更新）
+3. **`CF-Workers`**（9 条日/韩/新三国合集，随路由器自动更新）
+
+可以直接部署本仓库内置的 **~130 行只读私有订阅 Worker**：[`cloudflare/sub-hub-worker.js`](cloudflare/sub-hub-worker.js)（配套配置模板：[`cloudflare/wrangler.toml.example`](cloudflare/wrangler.toml.example)）。
+
+### 原理（无需改路由器一行代码！）
+- 路由器上的 `luci-app-cfedge` 开启 **「同步回写 Worker KV」** 后，每次测速都会把最新 Top 5 IP 与 `港入/东入/新入` 标签自动写入 Cloudflare KV；
+- 私有订阅 Worker **只读绑定同一份 KV**，动态实时吐出手机订阅（任何未带正确密钥路径的请求一律返回 `404`）：
+  - `https://你的订阅域/<SUB_TOKEN>/vps` → 小飞机 Base64（加 `?target=clash` 输出 Clash YAML）
+  - `https://你的订阅域/<SUB_TOKEN>/workers` → 小飞机 Base64（加 `?target=clash` 输出 Clash YAML）
+
+### 3 分钟小白部署步骤（Cloudflare 网页端零命令行）
+1. 在 Cloudflare 控制台新建一个免费 Worker，将 [`cloudflare/sub-hub-worker.js`](cloudflare/sub-hub-worker.js) 全选粘贴并部署；
+2. 进入该 Worker 的 **Settings → Bindings**：
+   - 添加 **KV Namespace**，变量名填 `C`，选中与 `cfnew` 相同的 KV 命名空间；
+   - 按 [`cloudflare/wrangler.toml.example`](cloudflare/wrangler.toml.example) 添加环境变量与加密 Secret（`SUB_TOKEN`、`VPS_HOST/UUID/PATH/NAME/COUNT`、`CFW_HOST/UUID/REGIONS/PER_REGION`）；
+3. 绑定一个自定义子域名（如 `sub.your-domain.example.com`），即可在 Shadowrocket / FlClash 中直接导入上述两条永久免费私有订阅！
+
+---
+
 ## 命令行调试与本地开发测试
 
 ```sh
