@@ -1,0 +1,89 @@
+#!/bin/sh
+# LuCI2 ubus RPC backend for luci-app-cfedge
+
+. /usr/share/libubox/jshn.sh
+
+RESULTS_FILE="/etc/cfedge/results.json"
+LOG_FILE="/tmp/cfedge.log"
+PID_FILE="/var/run/cfedge.pid"
+PROG="/usr/bin/cfedge"
+
+is_running() {
+	if [ -f "$PID_FILE" ]; then
+		local pid
+		pid=$(cat "$PID_FILE" 2>/dev/null || true)
+		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+			return 0
+		fi
+	fi
+	return 1
+}
+
+case "$1" in
+"list")
+	json_init
+	json_add_object "status"
+	json_close_object
+	json_add_object "results"
+	json_close_object
+	json_add_object "log"
+	json_close_object
+	json_add_object "run"
+	json_close_object
+	json_add_object "apply"
+	json_close_object
+	json_add_object "clear_log"
+	json_close_object
+	json_add_object "reload_oc"
+	json_close_object
+	json_dump
+	json_cleanup
+	;;
+"call")
+	case "$2" in
+	"status")
+		"$PROG" status
+		;;
+	"results")
+		if [ -f "$RESULTS_FILE" ]; then
+			cat "$RESULTS_FILE"
+		else
+			printf '{"updated_at":"","status":"never","probe_host":"","client_ip":"","total_probed":0,"total_valid":0,"top":[]}\n'
+		fi
+		;;
+	"log")
+		json_init
+		if [ -f "$LOG_FILE" ]; then
+			json_add_string "log" "$(tail -n 120 "$LOG_FILE" 2>/dev/null)"
+		else
+			json_add_string "log" ""
+		fi
+		json_dump
+		json_cleanup
+		;;
+	"run")
+		if is_running; then
+			printf '{"started":false,"reason":"already_running"}\n'
+		else
+			"$PROG" run </dev/null >/dev/null 2>&1 &
+			printf '{"started":true}\n'
+		fi
+		;;
+	"apply")
+		"$PROG" apply </dev/null >/dev/null 2>&1 &
+		printf '{"started":true}\n'
+		;;
+	"reload_oc")
+		"$PROG" reload_oc >/dev/null 2>&1
+		printf '{"ok":true}\n'
+		;;
+	"clear_log")
+		: > "$LOG_FILE" 2>/dev/null || true
+		printf '{"ok":true}\n'
+		;;
+	*)
+		printf '{"error":"unknown_method"}\n'
+		;;
+	esac
+	;;
+esac

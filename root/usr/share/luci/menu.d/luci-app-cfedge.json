@@ -1,0 +1,45 @@
+{
+	"admin/services/cfedge": {
+		"title": "CF 边缘优选",
+		"order": 25,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-cfedge" ],
+			"uci": { "cfedge": true }
+		}
+	},
+	"admin/services/cfedge/overview": {
+		"title": "状态与排行",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "cfedge/overview"
+		}
+	},
+	"admin/services/cfedge/settings": {
+		"title": "测速与定时",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "cfedge/settings"
+		}
+	},
+	"admin/services/cfedge/vps": {
+		"title": "VPS 套盾优选",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "cfedge/vps"
+		}
+	},
+	"admin/services/cfedge/worker": {
+		"title": "CF Workers 兜底",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "cfedge/worker"
+		}
+	}
+}

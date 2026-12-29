@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+
+PROG="/usr/bin/cfedge"
+
+start() {
+	"$PROG" cron >/dev/null 2>&1 || true
+}
+
+stop() {
+	"$PROG" cron_remove >/dev/null 2>&1 || true
+}
+
+reload() {
+	"$PROG" cron >/dev/null 2>&1 || true
+}
+
+service_triggers() {
+	procd_add_reload_trigger "cfedge"
+}

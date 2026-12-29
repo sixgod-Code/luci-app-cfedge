@@ -1,0 +1,7 @@
+dist/
+*.ipk
+*.apk
+*.tar.gz
+*.bak
+__pycache__/
+.DS_Store

@@ -1,0 +1,17 @@
+{
+	"luci-app-cfedge": {
+		"description": "Grant UCI and ubus access for luci-app-cfedge",
+		"read": {
+			"ubus": {
+				"luci.cfedge": [ "status", "results", "log" ]
+			},
+			"uci": [ "cfedge" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.cfedge": [ "run", "apply", "clear_log", "reload_oc" ]
+			},
+			"uci": [ "cfedge" ]
+		}
+	}
+}

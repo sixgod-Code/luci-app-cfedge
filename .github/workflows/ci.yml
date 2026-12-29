@@ -1,0 +1,40 @@
+name: CI & Package Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run full test suite (syntax, mocked E2E, Fail-Safe gate, .ipk build)
+        run: sh tests/test_cfedge.sh
+
+      - name: Build release .ipk & universal tarball
+        run: |
+          mkdir -p dist
+          python3 scripts/build_ipk.py dist
+          tar -czf dist/luci-app-cfedge_1.0.0-1_universal.tar.gz root scripts Makefile LICENSE README.md
+          ls -lh dist/
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-cfedge-packages
+          path: dist/*

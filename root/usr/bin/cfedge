@@ -1,0 +1,3 @@
+#!/bin/sh
+# cfedge CLI wrapper
+exec /usr/lib/cfedge/cfedge.sh "$@"
