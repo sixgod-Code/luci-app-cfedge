@@ -307,4 +307,25 @@ else
 	echo "  SKIP (node not installed)"
 fi
 
+echo "[TEST 8] Offline QR code & subscription doc generator..."
+if command -v node >/dev/null 2>&1 && [ -d "${REPO_ROOT}/scripts/node_modules/qrcode" ]; then
+	node "${REPO_ROOT}/scripts/generate_sub_qrcodes.mjs" \
+		--vps-name "GCP俄勒冈-直连" \
+		--vps-sub "https://vps.example.test/tok/sub" \
+		--vps-clash "https://vps.example.test/tok/clash" \
+		--hub-url "https://sub.example.test/subtok123" \
+		--out "${TMP_DIR}/qr_out"
+	test -s "${TMP_DIR}/qr_out/all_subscriptions_and_qrcodes.md"
+	test -s "${TMP_DIR}/qr_out/qrcodes_preview.html"
+	test -s "${TMP_DIR}/qr_out/qr_sub1_vps_direct_sr.png"
+	test -s "${TMP_DIR}/qr_out/qr_sub1_vps_direct_clash.png"
+	test -s "${TMP_DIR}/qr_out/qr_sub2_vps_accel_sr.png"
+	test -s "${TMP_DIR}/qr_out/qr_sub2_vps_accel_clash.png"
+	test -s "${TMP_DIR}/qr_out/qr_sub3_cf_workers_sr.png"
+	test -s "${TMP_DIR}/qr_out/qr_sub3_cf_workers_clash.png"
+	echo "  PASS"
+else
+	echo "  SKIP (node or scripts/node_modules/qrcode not installed)"
+fi
+
 echo "ALL TESTS PASSED!"

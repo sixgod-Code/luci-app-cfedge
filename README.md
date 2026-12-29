@@ -210,6 +210,27 @@ proxy-providers:
    - 按 [`cloudflare/wrangler.toml.example`](cloudflare/wrangler.toml.example) 添加环境变量与加密 Secret（`SUB_TOKEN`、`VPS_HOST/UUID/PATH/NAME/COUNT`、`CFW_HOST/UUID/REGIONS/PER_REGION`）；
 3. 绑定一个自定义子域名（如 `sub.your-domain.example.com`），即可在 Shadowrocket / FlClash 中直接导入上述两条永久免费私有订阅！
 
+### 一键离线生成全套订阅文档 + 二维码（部署完直接出归档！）
+
+本仓库内置了 **100% 离线二维码与交接文档生成脚本** [`scripts/generate_sub_qrcodes.mjs`](scripts/generate_sub_qrcodes.mjs)，每次部署或换域完成后跑一行命令，即可在本地生成 **6 张离线 PNG 二维码 + 1 份 Markdown 归档文档 + 1 份双击浏览器直接扫码的 `qrcodes_preview.html`**（输出目录默认已被 `.gitignore` 忽略，防误提交泄露）：
+
+```bash
+# 首次安装轻量 qrcode 依赖（仅本机运行，路由器不需要）
+npm --prefix scripts install
+
+# 一键离线生成三大订阅文档与全套二维码（替换成你自己的链接）
+node scripts/generate_sub_qrcodes.mjs \
+  --vps-name "GCP俄勒冈-直连" \
+  --vps-sub "https://cdn.your-vps.example.com/YOUR_VPS_TOKEN/sub" \
+  --vps-clash "https://cdn.your-vps.example.com/YOUR_VPS_TOKEN/clash" \
+  --hub-url "https://sub.your-domain.example.com/YOUR_SUB_TOKEN" \
+  --out "./output-qrcodes"
+```
+
+> 💡 **小飞机订阅二维码编码原理（备忘）**：
+> - **iPhone Shadowrocket（小飞机）** 扫码自动建组格式：`sub://<订阅链接的 Base64>?remark=<URL 编码后的分组名>`；
+> - **安卓 FlClash / Clash** 直接把原始 `https://...clash` 订阅链接做成二维码即可扫描导入。
+
 ---
 
 ## 命令行调试与本地开发测试

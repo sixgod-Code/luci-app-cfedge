@@ -23,7 +23,10 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Run full test suite (syntax, mocked E2E, Fail-Safe gate, .ipk build)
+      - name: Install offline QR generator dev dependency
+        run: npm --prefix scripts install --no-audit --no-fund
+
+      - name: Run full test suite (syntax, mocked E2E, Fail-Safe gate, .ipk build, Worker & QR generator)
         run: sh tests/test_cfedge.sh
 
       - name: Build release .ipk & universal tarball

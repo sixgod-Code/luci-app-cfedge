@@ -5,3 +5,6 @@ dist/
 *.bak
 __pycache__/
 .DS_Store
+scripts/node_modules/
+output-qrcodes/
+my-subscriptions-private/

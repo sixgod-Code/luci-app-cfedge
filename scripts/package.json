@@ -1,0 +1,8 @@
+{
+  "name": "cfedge-qrcode-tools",
+  "private": true,
+  "description": "Offline subscription QR code and Markdown/HTML handover doc generator for luci-app-cfedge",
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
