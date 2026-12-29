@@ -172,7 +172,7 @@ proxy-providers:
       timeout: 3000
       lazy: true
 
-  CFnew-Workers:
+  CF-Workers:
     type: file
     path: "./proxy_provider/cfedge_worker.yaml"
     health-check:

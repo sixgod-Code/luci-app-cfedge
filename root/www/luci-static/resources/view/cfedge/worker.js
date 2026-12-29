@@ -71,7 +71,7 @@ return view.extend({
 		o.depends('enabled', '1');
 
 		o = s.option(form.Value, 'provider_name', 'OpenClash Provider 名称');
-		o.default = 'CFnew-Workers';
+		o.default = 'CF-Workers';
 		o.depends('enabled', '1');
 
 		o = s.option(form.Flag, 'kv_sync_enabled', '同步 Top N 优选 IP 回写 Worker KV（供手机小飞机订阅）',

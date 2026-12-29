@@ -433,7 +433,7 @@ generate_worker_yaml_and_kv() {
 	prefix=$(uci_get "worker.name_prefix" "CF")
 	colo_mode=$(uci_get "worker.colo_tag_mode" "cn")
 	out_file=$(uci_get "worker.output_file" "/etc/openclash/proxy_provider/cfedge_worker.yaml")
-	provider_name=$(uci_get "worker.provider_name" "CFnew-Workers")
+	provider_name=$(uci_get "worker.provider_name" "CF-Workers")
 
 	if [ -z "$host" ] || [ -z "$uuid" ]; then
 		log_msg "WARN" "模块2 (Workers兜底): 缺少 host 或 uuid，跳过"
@@ -727,7 +727,7 @@ cmd_apply() {
 cmd_reload_oc() {
 	local p1 p2
 	p1=$(uci_get "vps_output.provider_name" "VPS-CF优选")
-	p2=$(uci_get "worker.provider_name" "CFnew-Workers")
+	p2=$(uci_get "worker.provider_name" "CF-Workers")
 	[ "$(uci_get "vps_output.enabled" "0")" = "1" ] && reload_openclash_provider "$p1" || true
 	[ "$(uci_get "worker.enabled" "0")" = "1" ] && reload_openclash_provider "$p2" || true
 	return 0
