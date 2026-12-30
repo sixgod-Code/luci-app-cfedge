@@ -99,6 +99,8 @@
 > **看普通网站（Google/YouTube）** → `你家 → CF 优选入口 → 香港 CF 直出`；  
 > **看 CF 网站（ChatGPT 等）** → `你家 → CF 优选入口 → 拐去日/韩/新中转机出网`；  
 > 而本插件（`luci-app-cfedge`）做的事，就是每周走你家真实宽带把 **「① 优选入口 IP」** 自动维持在最优 Top 5，并一键同步给路由器与手机！
+>
+> 📊 想看上述结论背后的完整压测数据（23 边缘 IP × 6 协议模式 × 6 国 ProxyIP × UDP/Free CPU 实测）？请参阅：[北京联通全协议与 ProxyIP 深度实测报告](docs/CFNEW_BENCHMARK_REPORT.md)。
 
 ---
 
